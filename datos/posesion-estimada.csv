@@ -1,0 +1,5 @@
+﻿parte;duracion_s;blanco_s;negro_s;control_atribuido_s;resto_no_incluido_s;blanco_pct;negro_pct;metodo
+0;6160.36;791.57;895.32;1686.89;4473.47;46.92;53.08;estimacion_sobre_control_atribuido
+1;1799.08;300.95;281.16;582.11;1216.97;51.7;48.3;estimacion_sobre_control_atribuido
+2;1851.8;239.1;321.36;560.46;1291.34;42.66;57.34;estimacion_sobre_control_atribuido
+3;2509.48;251.52;292.8;544.32;1965.16;46.21;53.79;estimacion_sobre_control_atribuido

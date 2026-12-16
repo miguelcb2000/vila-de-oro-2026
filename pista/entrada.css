@@ -1,0 +1,47 @@
+
+#intro{max-width:none;max-height:none;inset:0;margin:0;border:0;width:100vw;height:100dvh;color:#f6f7fa;background:#0e1016;font:16px/1.35 DMEditorial,Arial,sans-serif}
+.lp-opening{position:relative;isolation:isolate;min-height:100%;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;padding:max(12px,env(safe-area-inset-top)) max(6vw,22px) max(16px,5dvh,env(safe-area-inset-bottom))}
+.lp-hero{position:absolute;inset:0 0 auto;z-index:-1;height:clamp(280px,64dvh,860px);width:min(100%,790px);margin:auto}
+.lp-hero:after{content:'';position:absolute;inset:-1px;background:linear-gradient(180deg,#0e1016c9,transparent 30%,transparent 50%,#0e1016 99%),linear-gradient(90deg,#0e1016b8,transparent 16%,transparent 84%,#0e1016b8)}
+.lp-wing{position:absolute;inset:0;overflow:hidden;container-type:size;background:#130b26}
+.lp-wing img{position:absolute;max-width:none;object-fit:fill;display:block;width:max(390cqw,345cqh);height:auto;left:var(--left);top:18%;transform:translate(-29%, -8.5%);filter:saturate(.88)}
+.lp-wing.wht{--left:24%;clip-path:polygon(0 0,58% 0,44% 100%,0 100%)}
+.lp-wing.blk{--left:78%;clip-path:polygon(58.35% 0,100% 0,100% 100%,44.35% 100%)}
+.lp-wing.blk img{transform:translate(-28%, -8.5%)}
+.lp-head{display:flex;justify-content:space-between;align-items:center;color:#fff;gap:14px}
+.lp-head b{font:italic 700 25px/1 BarlowC,Arial,sans-serif;text-transform:uppercase;display:flex;align-items:center;gap:7px;letter-spacing:-.03em}
+.lp-head b:before{content:'';display:block;width:9px;height:18px;transform:skewX(-19deg);background:#ff985d}
+#intro #skip{color:#fff;font:650 15px/1 DMEditorial,Arial,sans-serif;border:0;min-height:44px;background:transparent}
+.lp-copy{position:relative;max-width:510px;margin:12vh auto 0;width:100%;color:#f7f8ff;text-align:center}
+.lp-copy small{color:#ffac73;font-size:12px;font-weight:bold;letter-spacing:.18em;text-transform:uppercase}
+#intro #headline{font:italic 700 clamp(46px,min(14vw,8.5dvh),84px)/1 BarlowC,'Arial Narrow',sans-serif;letter-spacing:-.04em;margin:8px 0 14px;text-transform:uppercase;text-wrap:nowrap;-webkit-text-stroke:0}
+#headline i{font-size:.52em;color:#ff985d;vertical-align:middle;letter-spacing:-.02em}
+#intro .lp-copy p{font-size:clamp(16px,2.1dvh,20px);line-height:1.28;margin:0 auto clamp(16px,4dvh,40px);max-width:31ch;text-wrap:balance;color:#e1e3eb}
+#intro .lp-copy button{display:flex;justify-content:center;align-items:center;width:100%;font:700 16px/1.3 DMEditorial,sans-serif;padding:0 12px;min-height:52px;border:none;cursor:pointer}
+#intro #enter{color:#1a110c;background:#ff985d;border-radius:12px}
+#intro #enter:hover{background:#ffb37d}
+#intro #skiplist{background:transparent;color:#e4e6ed;font-size:15px;margin-top:3px}
+#intro .lp-copy button:active{transform:scale(.985)}
+@media (min-width:790px) and (min-height:501px){
+.lp-hero{right:-2%;left:auto;width:62%;max-width:1050px;height:100%}
+.lp-hero:after{background:linear-gradient(180deg,#0e101678,transparent 17%,transparent 64%,#0e1016 100%),linear-gradient(90deg,#0e1016,transparent 29%,transparent 93%,#0e101649)}
+.lp-wing.wht{--left:31%}.lp-wing img{top:22%;width:max(360cqw,270cqh)}
+.lp-opening{justify-content:flex-start}.lp-copy{text-align:left;margin:auto 0;max-width:min(39vw,510px)}
+#intro #headline{font-size:clamp(66px,min(8.7vw,14vh),118px);line-height:.91;margin:17px 0}
+#headline i{display:block;font-size:.44em;margin:6px 0 5px}
+#intro .lp-copy p{margin-left:0}#intro .lp-copy button{max-width:340px}
+}
+@media (max-height:500px){
+.lp-copy{margin:0;text-align:left;width:53%}.lp-opening{padding:10px 24px}
+.lp-hero{height:100%;inset:0 -4% 0 auto;width:58%}.lp-hero:after{background:linear-gradient(90deg,#0e1016,transparent 32%),linear-gradient(180deg,#0e101693,transparent 37%,#0e10165e)}
+#intro #headline{font-size:clamp(30px,6.6vw,50px);margin:7px 0}
+#intro .lp-copy p{font-size:15px;margin:0 0 12px}#intro .lp-copy button{max-width:260px;min-height:44px}
+}
+@media (prefers-reduced-motion:no-preference){
+#intro[open] .lp-wing{animation:lpFocus .75s cubic-bezier(.12,.7,.21,1) both}
+#intro[open] .lp-copy{animation:lpRaise .44s .14s cubic-bezier(.2,.8,.18,1) both}
+@keyframes lpFocus{from{opacity:.15;transform:scale(1.09)}}
+@keyframes lpRaise{from{opacity:0;transform:translateY(12px)}}
+}
+
+#stories .stPrefs{gap:4px} #stories .stPrefs .pistaAudio::before{display:none} #stories .stPrefs .pistaAudio svg{width:20px;height:20px} #stories .stPrefs button{padding-inline:3px} @media(max-width:365px){#stories .stPrefs{gap:2px;justify-content:space-between}#stories .stPrefs #stSpeed{padding-inline:0}}
