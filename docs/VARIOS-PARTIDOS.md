@@ -23,4 +23,6 @@ Usa un `jugador_id` estable entre encuentros, con alias, dorsal, posición y equ
 | Posiciones y participación | Usa la misma convención de orientación y unidades. No mezcles mapas en metros con sectores. Distingue tiempo real, estimado y tramos sin cobertura. |
 | Notas, MVP y cartas | Conserva las notas por partido. Se calibran frente a cada encuentro y no son una medida absoluta comparable. Si luego se crea una nota de temporada, calcula sobre datos compatibles acumulados, con elegibilidad, tamaño mínimo y fórmula publicados. |
 
+**Quinteto de un partido: portería.** El mínimo de cada equipo es el menor entre el 20 % del partido y el 60 % del tiempo en portería de su portero más utilizado. Publica el porcentaje jugado y los tiros recibidos: cumplir el mínimo habilita para el puesto, pero no hace igual de fiable una nota con pocos tiros. En la edición actual, el porcentaje de paradas se ajusta hacia la media del partido con el peso de 8 tiros de referencia; esos tiros no se añaden al registro real. Si no hubo tiros a puerta, no calcules nota de portería. Las asistencias se acreditan al rol que ejercía el jugador en el momento de la acción.
+
 Antes de publicar el acumulado, prueba al menos un jugador que cambie de equipo, dos que compartan alias, un partido duplicado y una métrica ausente. Los MVP de cada partido no se recalculan por añadir otro.

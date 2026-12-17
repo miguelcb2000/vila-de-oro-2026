@@ -211,7 +211,8 @@ const labels={resumen:'Resumen',estadisticas:'Estadísticas',finalizacion:'Ataqu
 function mount(host,name,h={}){
  const x=data[name];if(!x)throw Error('Perfil no disponible');
  const {s,m,key}=x,p=s.passes,sh=s.shots,sc=host.shadowRoot||host.attachShadow({mode:'open'}),$=q=>sc.querySelector(q),all=q=>[...sc.querySelectorAll(q)];
- const tabs=Object.keys(labels).filter(k=>k!=='porteria'||x.porteria.length),hasCard=h.card&&h.cardImage;
+ const turns=window.premiosTurnos,exposure=turns?.byPlayer?.[name];
+ const tabs=Object.keys(labels).filter(k=>k!=='porteria'||x.porteria.length||exposure?.keeperCs>0),hasCard=h.card&&h.cardImage;
  const primary=['resumen','estadisticas'],statsTabs=tabs.filter(k=>!primary.includes(k)&&k!=='tiempo');
  const navButtons=keys=>keys.map(k=>'<button type="button" role="tab" id="tab-'+k+'" aria-controls="panel" data-tab="'+k+'">'+labels[k]+'</button>').join('');
  const panelCss='.profileStatsNav[hidden],.attackNavigation[hidden]{display:none!important}.profilePrimary,.profileStatsNav{display:flex!important;overflow-x:auto;gap:12px;scrollbar-width:thin}.profilePrimary button,.profileStatsNav button{flex:0 0 auto;min-height:44px;padding-inline:5px!important}.profileStatsNav{margin:0 0 12px}.profileStatsNav button[aria-selected=true]{font-weight:750}.attackNavigation{margin:0 0 10px;display:flex;gap:10px}.attackNavigation button{min-height:44px;padding-inline:7px}.attackNavigation [aria-pressed=true]{color:var(--color);font-weight:750}'
@@ -403,16 +404,26 @@ section>header{border:none;background:linear-gradient(110deg,#242536,#161922 65%
  const starStops=window.LaPistaFrontal?.keeperStars?.(name).length||0;
  const saveDisplay=starStops?String(s.saves+starStops)+'*':s.saves;
  const summary=()=>'<div class="matchFigures">'+[['Goles',s.goals+(x.finalizacion.some(e=>e.star)?'†':''),'goals'],['Asistencias',as,'assists'],['Recuperaciones',s.recoveries,'recoveries'],['Remates',sh.total,'shots.total'],['Paradas',saveDisplay,'saves']].map(([label,v,key])=>'<button data-rank-link="'+key+'"><span class="matchFigureLabel">'+label+'</span><span class="matchFigureValue"><strong>'+v+'</strong>'+placeBadge(key)+'</span></button>').join('')+'</div><div class="shareLine"><span>En pista <b>'+(100-timeShare[1])+' %</b></span><i style="--played:'+(100-timeShare[1])+'%"></i><span>Portería <b>'+timeShare[2]+' %</b></span></div>'
- function linkStats(){
+ const keeperCounts=new Set(['Paradas','Goles encajados']);
+ const profileCounts=new Set(['Remates','A puerta','Goles','Asistencias','Parados','Al palo','Bloqueados','Pases intentados','Pases completados','Pases recibidos','Pérdidas','Cortes y bloqueos','Recuperaciones','Recuperaciones en ataque','Antes de un tiro','Hacia delante','Laterales','Hacia atrás','Repliegues','Apoyos','Desmarques','Regates','Recursos técnicos','Conducciones','Controles','Salidas forzadas',...keeperCounts]);
+ function statMinutes(period,keeper){
+  if(!period)return (keeper?exposure?.keeperCs||0:(exposure?.fieldCs||0)+(exposure?.keeperCs||0))/6000;
+  const windows=keeper?turns?.windows?.[s.team]:turns?.lineups?.[s.team];
+  return (windows||[]).reduce((sum,[start,end,who,part])=>sum+(part===period&&(keeper?who===name:Array.isArray(who)&&who.includes(name))?end-start:0),0)/6000;
+ }
+ function linkStats(period=0){
   const keys={'Pases completados':'passes.completed','Acierto de pase':'passPct25','Pérdidas':'lossFewer31','A puerta':'shotPct','Duelos ganados':'duelPct','Remates':'shots.total','Cortes y bloqueos':'blocks','Recuperaciones':'recoveries','Paradas':'saves','Goles':'goals','Asistencias':'assists'}
-  const minutes=616036*(100-timeShare[1])/600000
+  const court=statMinutes(period,false),keeper=statMinutes(period,true);
   all('.stat').forEach(row=>{
    const label=row.querySelector(':scope > span'),value=row.querySelector(':scope > b')
    if(!label||!value||label.querySelector('button'))return
    const text=label.textContent,key=keys[text]
    if(key)label.innerHTML='<button data-rank-link="'+key+'" title="Ver clasificación">'+text+' ›</button> '+placeBadge(key)
-   if(minutes&&/^\d+$/.test(value.textContent)&&['Remates','Pases intentados','Pases completados','Pérdidas','Cortes y bloqueos','Recuperaciones','Paradas','Antes de un tiro'].includes(text)){
-    value.insertAdjacentHTML('beforeend','<small class="minuteRate">'+(Number(value.textContent)/minutes).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+'/min</small>')
+   const gk=keeperCounts.has(text),minutes=gk?keeper:court,count=value.textContent.trim().match(/^(\d+)[*†]*$/);
+   if(minutes>0&&count&&profileCounts.has(text)){
+    const label='por minuto '+(gk?'en portería':'en pista')
+    const pace=(Number(count[1])/minutes).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})
+    value.insertAdjacentHTML('beforeend','<small class="minuteRate" title="'+label+'" aria-label="'+pace+' '+label+'">'+pace+'/min</small>')
    }
   })
  }
@@ -489,8 +500,11 @@ section>header{border:none;background:linear-gradient(110deg,#242536,#161922 65%
   const stats='<div class="profileCard31">'+tools('Ataque','')+shooting()+stat('Goles',s.goals+(x.finalizacion.some(e=>e.star)?'†':''))+stat('Asistencias',as)+marks()+'<h3 style="margin-top:20px">Distribución</h3>'+distribution()+stat('Pases recibidos',window.mapasPases.actions.filter(p=>p.kind==='completed'&&p.receiver===name).length)+method()+'</div><div class="profileCard31">'+tools('Sin balón','')+defending()+stat('Repliegues',key.back)+stat('Apoyos',key.support)+stat('Desmarques',key.runs)+(x.porteria.length?stat('Paradas',saveDisplay):'')+networks()+'</div>';
   const grade=window.matchGrades.current?.all[name]
   const gradeWeight=new Intl.NumberFormat('es-ES',{style:'percent',maximumFractionDigits:1})
-  const passingReference=grade&&grade.meanBreakdown.length===1&&grade.meanBreakdown[0].label==='Portería'&&grade.parts.Pases!=null?foot('Pases: '+grade.parts.Pases.toFixed(1).replace('.',',')+' como referencia; la salida de balón ya cuenta dentro de Portería.'):''
-  const marks10=!grade?'<div class="openNotes"><button type="button" data-unlock-player>🔒 Ver notas de '+esc(name)+'</button> · <a href="#premios">Desbloquear todas ›</a></div>':'<section class="grades"><div class="gradeHeadline"><span>Media del partido</span><strong>'+(grade.overall==null?'—':grade.overall.toFixed(1).replace('.',','))+' <small>/ 10</small></strong></div><div class="gradeAreas">'+grade.meanBreakdown.map(({label,note,weight})=>'<span data-grade-area="'+esc(label)+'">'+esc(label)+'<b>'+note.toFixed(1).replace('.',',')+' <small aria-label="'+gradeWeight.format(weight)+' de la media">'+gradeWeight.format(weight)+'</small></b></span>').join('')+'</div>'+(grade.sample?foot(esc(grade.sample)):'')+(grade.meanBreakdown.length>1&&grade.meanBreakdown.some(x=>x.label==='Portería')?foot('Los pesos de campo y portería se calculan sobre tus minutos jugados, sin contar el banquillo.'):'')+passingReference+fold('Cómo se calcula',foot('La media de campo pesa un 40 % ataque, 40 % defensa y 20 % pases. Si también hay muestra suficiente en portería, ambos roles se combinan según tus minutos jugados, sin contar el banquillo. La referencia común de las áreas, la media y las cartas es 7,5. La media sale de aplicar los pesos mostrados.'))+'</section>'
+  const keeperOutlet=grade?.meanBreakdown.length===1&&grade.meanBreakdown[0].label==='Portería'?grade.keeperOutlet:null
+  const exitRatio=keeperOutlet?keeperOutlet.delivered+'/'+keeperOutlet.attempts:''
+  const gradeSample=keeperOutlet?(grade.sample||'').replace(' · '+exitRatio+' salidas',''):grade?.sample
+  const passingReference=keeperOutlet?foot('Salida de balón: '+exitRatio+' ('+new Intl.NumberFormat('es-ES',{style:'percent',maximumFractionDigits:1}).format(keeperOutlet.delivered/keeperOutlet.attempts)+') · incluida en Portería.'):''
+  const marks10=!grade?'<div class="openNotes"><button type="button" data-unlock-player>🔒 Ver notas de '+esc(name)+'</button> · <a href="#premios">Desbloquear todas ›</a></div>':'<section class="grades"><div class="gradeHeadline"><span>Media del partido</span><strong>'+(grade.overall==null?'—':grade.overall.toFixed(1).replace('.',','))+' <small>/ 10</small></strong></div><div class="gradeAreas">'+grade.meanBreakdown.map(({label,note,weight})=>'<span data-grade-area="'+esc(label)+'">'+esc(label)+'<b>'+note.toFixed(1).replace('.',',')+' <small aria-label="'+gradeWeight.format(weight)+' de la media">'+gradeWeight.format(weight)+'</small></b></span>').join('')+'</div>'+(gradeSample?foot(esc(gradeSample)):'')+(grade.meanBreakdown.length>1&&grade.meanBreakdown.some(x=>x.label==='Portería')?foot('Los pesos de campo y portería se calculan sobre tus minutos jugados, sin contar el banquillo.'):'')+passingReference+fold('Cómo se calcula',foot('La media de campo pesa un 40 % ataque, 40 % defensa y 20 % pases. Si también hay muestra suficiente en portería, ambos roles se combinan según tus minutos jugados, sin contar el banquillo. La referencia común de las áreas, la media y las cartas es 7,5. La media sale de aplicar los pesos mostrados.'))+'</section>'
   main.innerHTML=tab==='resumen'?summary()+marks10+'<div class="split profileCards31 mapSplit">'+strip+'<aside class="profileHomeAside31"><div class="profileCard31">'+tools('Sus cifras','')+right+passDetails()+marks()+'</div></aside></div>':'<div class="split profileCards31">'+stats+'</div>';
   const unlock=$('[data-unlock-player]')
   if(unlock)unlock.onclick=()=>window.dispatchEvent(new CustomEvent('profile-unlock',{detail:name}))
@@ -734,7 +748,7 @@ section>header{border:none;background:linear-gradient(110deg,#242536,#161922 65%
    return stat('Paradas',String(stopped+stars)+(stars?'*':''))+stat('Goles encajados',conceded)+(on?stat('Sobre tiros a puerta',rate(stopped,on)):'')+(stars?foot('* '+stars+(stars===1?' toque sin tiro a puerta.':' toques sin tiro a puerta.')):'');
   };
   const partMatches=()=>{
-   if(!rows.length)return '';
+   if(!rows.length&&!(goal&&statMinutes(period30,true)>0))return '';
    const pg=amount('goal'),sg=amount('save'),off=amount('wide')+amount('woodwork'),on=pg+sg,
     a=amount('completed'),f=amount('failed'),u=amount('unresolved'),del=amount('useful');
    let body=goal?porteriaStats():
@@ -744,7 +758,7 @@ section>header{border:none;background:linear-gradient(110deg,#242536,#161922 65%
    return '<div class="f30"><strong>'+period30+'.ª parte</strong><small>Tramo aproximado</small></div>'+body;
   };
   const runStats=()=>stat('Regates',amount('dribble'))+(amount('skill')?stat('Recursos técnicos',amount('skill')):'')+(amount('carry')?stat('Conducciones',amount('carry')):'')+(amount('control')?stat('Controles',amount('control')):'')+foot('Ni los controles ni las conducciones cuentan por sí solos como regates.');
-  const matches=period30?partMatches():rows.length&&goal?porteriaStats():shot?shooting()+stat('Parados',amount('save'))+stat('Al palo',amount('woodwork'))+stat('Bloqueados',amount('blocked'))+method():pass?distribution()+stat('Hacia delante',amount('forward'))+stat('Laterales',amount('lateral'))+stat('Hacia atrás',amount('backward'))+method()+networks():run?runStats()
+  const matches=period30?partMatches():goal?porteriaStats():shot?shooting()+stat('Parados',amount('save'))+stat('Al palo',amount('woodwork'))+stat('Bloqueados',amount('blocked'))+method():pass?distribution()+stat('Hacia delante',amount('forward'))+stat('Laterales',amount('lateral'))+stat('Hacia atrás',amount('backward'))+method()+networks():run?runStats()
 :defending()+stat('Salidas forzadas',key.forceOut)+stat('Pérdidas',lost)+networks();
   const ls=list.length>1?'<div class="stepBar"><button data-auto aria-label="'+(autoStep?'Pausar':'Reproducir evolución')+'">'+(autoStep?'Ⅱ Pausa':'▶ Evolución')+'</button><input type="range" min="0" max="'+(list.length-1)+'" value="'+idx+'" aria-label="Acción en el tiempo" data-step><small>'+(idx+1)+' / '+list.length+'</small></div>':''
   const tabs30=chips([[0,'Todo'],[1,'1.ª parte'],[2,'2.ª parte'],[3,'3.ª parte']],'part',period30);
@@ -763,7 +777,7 @@ section>header{border:none;background:linear-gradient(110deg,#242536,#161922 65%
    $('.events')?.prepend(accuracy)
   }
   if(e&&autoStep)LPSource.preview($('.stepBar').parentElement,e.t,true)
-  linkStats()
+  linkStats(period30)
   all('[data-rank-link]').forEach(b=>b.onclick=()=>h.ranking?.(b.dataset.rankLink));
   let rail=$('.roll .chips'),next=$('.roll .more');
   const more=()=>{next.hidden=rail.scrollWidth-rail.clientWidth-rail.scrollLeft<2};

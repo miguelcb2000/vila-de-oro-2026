@@ -2,8 +2,8 @@
 window.LaPistaPremios=(()=>{
  const version=1, context='LaPista.premios.v1', iterations=600000;
  const positions={portero:'Portero',cierre:'Cierre',ala:'Ala',pivote:'Pívot',universal:'Universal'};
- const gradeReference=7.5,keeperMinShare=.20,keeperMinShots=5,keeperAssistValue=.25;
- const keeperRule=`Para optar al quinteto en portería: al menos el ${100*keeperMinShare} % del partido en el puesto.`;
+ const gradeReference=7.5,keeperMinShare=.20,keeperLeaderFactor=.60,keeperSavePrior=8,keeperMinShots=5,keeperAssistValue=.25;
+ const keeperRule=`Para optar al quinteto en portería, el mínimo de cada equipo es el menor entre el ${100*keeperMinShare} % del partido y el ${100*keeperLeaderFactor} % del tiempo en portería de su portero más utilizado.`;
  const roleKeys=['portero','cierre','ala','pivote'];
  const formationRoles={rombo:['portero','cierre','ala','ala','pivote'],'2-2':['portero','cierre','cierre','pivote','pivote'],'4-0':['portero','universal','universal','universal','universal']};
  // Las fuentes y sus turnos son públicos; el cálculo solo se ejecuta tras la validación del archivo privado.
@@ -18,7 +18,7 @@ window.LaPistaPremios=(()=>{
  function prepare(players,events,losses={},options={}){
   const names=Object.keys(players), split=window.premiosTurnos
   if(split?.v!==1||!names.every(n=>split.byPlayer[n]))throw Error('Falta el reparto por turnos de esta revisión.')
-  const {volumePrior=20,savePrior=8,outlet=.2,caution=.5,overlap=.5,eligibility='standard',observedCs=18000,balance='harmonic'}=options
+  const {volumePrior=20,savePrior=keeperSavePrior,outlet=.2,caution=.5,overlap=.5,eligibility='standard',observedCs=18000,balance='harmonic'}=options
   const sum=f=>names.reduce((acc,n)=>acc+f(n),0)
   const mean=(num,den)=>sum(num)/Math.max(1,sum(den))
   const smooth=(x,k,avg,prior)=>(x+prior*avg)/(k+prior)
@@ -26,9 +26,17 @@ window.LaPistaPremios=(()=>{
    const rate=smooth(x,k,avg,prior)
    return Math.max(0,rate-caution*Math.sqrt(rate*(1-rate)/(k+prior+1)))
   }
+  const evidence=split.byPlayer,keeperLeaders=new Map()
+  for(const name of names){
+   const team=players[name].team;
+   keeperLeaders.set(team,Math.max(keeperLeaders.get(team)||0,evidence[name].keeperCs));
+  }
+  const keeperThreshold=name=>Math.min(keeperMinShare*split.durationCs,keeperLeaderFactor*keeperLeaders.get(players[name].team))
   const rateable=e=>e.keeperCs>0&&e.faced>0
-  const eligible=e=>rateable(e)&&(eligibility==='five'?e.faced>=5:eligibility==='observed'?e.observedCs>=observedCs:eligibility==='played'||e.keeperCs>=keeperMinShare*split.durationCs)
-  const evidence=split.byPlayer
+  const eligible=name=>{
+   const e=evidence[name];
+   return rateable(e)&&(eligibility==='five'?e.faced>=5:eligibility==='observed'?e.observedCs>=observedCs:eligibility==='played'||e.keeperCs>=keeperThreshold(name))
+  }
   const minutes=n=>(evidence[n].fieldCs+evidence[n].keeperCs)/6000
   const fieldMinutes=n=>evidence[n].fieldCs/6000
   const keeperMinutes=n=>evidence[n].keeperCs/6000
@@ -68,7 +76,7 @@ window.LaPistaPremios=(()=>{
   const creation=volume(n=>pool[n].controlled)
   const allPasses=volume(n=>players[n].passes.completed,minutes)
   const rules='MVP por impacto: 4 por gol, 3 por asistencia, 0,45 por corte, 0,30 por recuperación y −0,50 por pérdida. Si coinciden corte y recuperación del mismo jugador en el mismo instante, la recuperación aporta la mitad. Cada parada a un tiro a puerta suma 1,5 y cada gol encajado resta 0,5. Los toques sin tiro a puerta (*) no puntúan. Acierto frente a la media: 0,50 por tiro a puerta y 0,08 por pase por encima de lo esperado. El ajuste por minutos estimados no supera el 10 %. Desempate por asistencias directas. Ataque = 60 % producción (2 × goles + asistencias), 30 % precisión y 10 % conservación. Defensa = 55 % cortes y 45 % recuperaciones ajustadas. Pases = 80 % acierto y 20 % volumen completado. La ficha incluye todos los pases; para cada puesto se usan los de ese rol. Media de campo = 40 % ataque, 40 % defensa y 20 % pases. Si hay muestra suficiente tanto en campo como en portería, la media combina ambos roles según el tiempo en cada uno.'
-  const method='Ataque, defensa, pases y portería comparten la misma referencia: 7,5 para el rendimiento medio del partido, ponderado por tiempo jugado. Se suavizan las muestras pequeñas. Una asistencia dada desde portería suma 0,25 a la nota de ese puesto, hasta 0,5; en el MVP general ya cuenta y no se suma dos veces.'
+  const method='Ataque, defensa, pases y portería comparten la misma referencia: 7,5 para el rendimiento medio del partido, ponderado por tiempo jugado. En portería, el porcentaje de paradas se acerca al del partido con el peso de '+savePrior+' tiros de referencia, sin sumarlos a las estadísticas. Una asistencia dada desde portería suma 0,25 a la nota de ese puesto, hasta 0,5; en el MVP general ya cuenta y no se suma dos veces.'
   const roles='Cierre: 60 % defensa, 30 % pases y 10 % ataque. Ala: 40 % ataque, 40 % pases y 20 % defensa. Pívot: 65 % ataque, 25 % pases y 10 % defensa. Universal (4–0): media armónica de ataque, pases y defensa. Portero: 80 % paradas y 20 % salida cuando hay ambas muestras; sin salidas, se valora solo la parada. '+keeperRule+' Se elige la mejor suma sin repetir jugadores.'
   const attack=n=>.6*production(n)+3*smooth(pool[n].target,pool[n].total,fieldTarget,3)+.1*(10-risk(n))
   const defense=n=>.55*cutting(n)+.45*recovery(n)
@@ -95,7 +103,7 @@ window.LaPistaPremios=(()=>{
    const b=fieldPassGrade(name),passGrade=passGradeAll(name)
    const rawKeeper=keeperGrade(name),keeperAssist=Math.min(.5,keeperAssistValue*e.assists)
    const goal=rawKeeper==null?null:Math.min(10,rawKeeper+keeperAssist)
-   const sufficient=eligible(e)
+   const sufficient=eligible(name)
    const parts={Ataque:field?a:null,Defensa:field?d:null,Pases:passGrade,Portería:sufficient||!field?goal:null}
    const position={portero:goal,universal:field?universalGrade(a,b,d,balance):null,
     cierre:field?.6*d+.3*b+.1*a:null,ala:field?.4*a+.4*b+.2*d:null,pivote:field?.65*a+.25*b+.1*d:null}
@@ -116,10 +124,13 @@ window.LaPistaPremios=(()=>{
    const contributions={Ataque:finishing,Posesión:ball,Defensa:defending,Portería:keeping,Minutos:impact-raw}
    const stars=window.LaPistaFrontal?.keeperStars?.(name).length||0
    const keeperShare=100*e.keeperCs/split.durationCs;
-   const workload=new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(keeperShare)+' % del partido en portería';
-   const sample=e.keeperCs?(workload+' · ')+(stars?(e.saved+stars)+' paradas ('+e.saved+'/'+e.faced+' a puerta + '+stars+'*)':e.faced?e.saved+'/'+e.faced+' paradas':'Sin tiros recibidos')+(e.passAttempts?' · '+x.delivered+'/'+e.passAttempts+' salidas':'')+(e.assists?' · '+e.assists+' '+(e.assists===1?'asistencia':'asistencias')+' desde portería':'')+(sufficient||keeperShare>=100*keeperMinShare?'':' · Mínimo para puntuar: '+100*keeperMinShare+' % del partido en portería'):''
+   const timePct=new Intl.NumberFormat('es-ES',{maximumFractionDigits:1});
+   const workload=timePct.format(keeperShare)+' % del partido en portería';
+   const minimumMet=e.keeperCs>=keeperThreshold(name)
+   const shortTurn=minimumMet?'':' · Mínimo para puntuar en su equipo: '+timePct.format(100*keeperThreshold(name)/split.durationCs)+' % del partido en portería';
+   const sample=e.keeperCs?(workload+' · ')+(stars?(e.saved+stars)+' paradas ('+e.saved+'/'+e.faced+' a puerta + '+stars+'*)':e.faced?e.saved+'/'+e.faced+' paradas':'Sin tiros recibidos')+(e.passAttempts?' · '+x.delivered+'/'+e.passAttempts+' salidas':'')+(e.assists?' · '+e.assists+' '+(e.assists===1?'asistencia':'asistencias')+' desde portería':'')+shortTurn:''
    all[name]={parts,overall,meanBreakdown,impact,contributions,attempts:e.faced,playedKeeper:e.keeperCs>0,eligibleKeeper:sufficient,keeperShare,...position,
-    direct:p.assists-(p.reboundAssists||0),sample,
+    direct:p.assists-(p.reboundAssists||0),sample,keeperOutlet:e.passAttempts?{delivered:x.delivered,attempts:e.passAttempts}:null,
     detail:'≈'+Math.round(minutes(name))+' min'+(p.shots.total?' · '+p.shots.onTarget+'/'+p.shots.total+' a puerta':'')+(q.attempts?' · '+x.complete+'/'+q.attempts+' pases':'')+' · '+(losses[name]||0)+' pérdidas'+(sample?' · '+sample:'')}
   }
   function formation(shape){
@@ -489,6 +500,7 @@ window.LaPistaPremios=(()=>{
     'Nota por puesto: el cierre valora más la defensa, el ala combina pase y ataque, y el pívot prioriza el remate. El portero combina paradas y salida de balón.',
     'El quinteto maximiza la suma de las cinco notas sin repetir jugadores. En 4–0 se premia el equilibrio entre ataque, pases y defensa.',
     'Las notas usan una referencia común de 7,5. En la media de campo, ataque y defensa pesan un 40 % cada uno y pases un 20 %.',
+    'En portería, las paradas se ajustan hacia la media del partido con el peso de '+keeperSavePrior+' tiros de referencia. Los tiros registrados no cambian.',
     'Si hay suficiente muestra en campo y portería, la media pondera el tiempo en cada rol. Una asistencia desde portería suma 0,25 a su nota, hasta 0,5. No se cuenta dos veces para el MVP.',
     keeperRule+' Quien no alcance el mínimo sigue apareciendo con sus estadísticas, sin puesto en la clasificación.'
    ])method.append(el('li',line));
