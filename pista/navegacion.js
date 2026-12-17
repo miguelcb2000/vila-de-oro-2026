@@ -71,7 +71,7 @@ let old='#inicio';function route(ev){
 }
 
 addEventListener('hashchange',route);addEventListener('pagehide',()=>{if(zip)disconnect();storyRunner.close();release()});menu();
-function abrir(){const portada=!location.hash||location.hash==='#inicio';if(!location.hash)history.replaceState(null,'','#inicio');route();if(portada)welcome(true)}
-abrir();
+function abrir(){const portada=!window.LaPistaBoot?.choice&&(!location.hash||location.hash==='#inicio');if(!location.hash)history.replaceState(null,'','#inicio');route();if(portada)welcome(true)}
+if(window.LaPistaBoot)window.LaPistaBoot.start(abrir).catch(window.LaPistaBoot.fail);else abrir();
 addEventListener('pageshow',ev=>{if(ev.persisted)abrir()});
 document.querySelector('body>header>a').addEventListener('click',ev=>{if(location.hash==='#inicio'){ev.preventDefault();welcome(true)}})

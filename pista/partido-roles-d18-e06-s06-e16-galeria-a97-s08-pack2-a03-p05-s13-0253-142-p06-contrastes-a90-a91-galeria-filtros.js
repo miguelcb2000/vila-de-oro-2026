@@ -129,13 +129,32 @@ function cifrasCartaConParadas(data,key){
  p.leyenda=[p.leyenda,'Paradas*: '+extra+(extra===1?' toque sin tiro a puerta.':' toques sin tiro a puerta.')].filter(Boolean).join(' ')
  return payload
 }
-function showFrame(key,trigger,edition=null){
+async function showFrame(key,trigger,edition=null){
  if(gameDiagrams[key]){
   reset();enter('frame',gameDiagrams[key].title,trigger);extra.classList.remove('card');
   addDiagram(extra,key);const panel=extra.querySelector('details');if(panel)panel.open=true;return;
  }
  reset();enter('frame',frames[key]?(key==='0253-LATE-E01'?'Cómo defender el gol de Busi':key==='0253-CORTE-MIGUI'?'El corte de Migui':key==='0259-E10'?'La pared de Migui':'Pizarra · '+key):'Carta de '+key,trigger)
- const card=!frames[key],frame=document.createElement('iframe')
+ const card=!frames[key]
+ if(card&&!window.LPAssets.viewerReady()){
+  extra.classList.add('card')
+  const waiting=node('p','cardStartup','Cargando el visor de cartas…')
+  waiting.setAttribute('role','status');waiting.style.cssText='padding:22px;color:var(--dim);text-align:center'
+  extra.append(waiting)
+  try{
+   await window.LPAssets.cardViewer()
+   if(!frames.card)throw Error('Visor no disponible')
+  }catch{
+   if(dialog.open&&waiting.isConnected){
+    const retry=button('Reintentar',()=>showFrame(key,trigger,edition),'action')
+    waiting.replaceChildren('No se pudo cargar el visor de cartas. ',retry)
+   }
+   return
+  }
+  if(!dialog.open||!waiting.isConnected)return
+  waiting.remove()
+ }
+ const frame=document.createElement('iframe')
  extra.classList.toggle('card',card);frame.title=$('#titulo').textContent
  frame.onload=()=>{if(!frame.isConnected)return;const doc=frame.contentDocument
   if(!doc)return

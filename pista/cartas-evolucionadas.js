@@ -229,9 +229,23 @@
    caption.hidden=!active;
    if(!active)clearViewer();
   }
-  normal.onclick=()=>{pending.textContent='';paint(null)};
-  advanced.onclick=()=>{if(!active){if(!ready()){pendingMessage();return}pending.textContent='';unlock(advanced)}};
-  window.addEventListener('hashchange',()=>{if(location.hash!=='#cartas'){pending.textContent='';if(active)paint(null)}});
+  normal.onclick=()=>{galleryGeneration++;pending.textContent='';paint(null)};
+  let loading=false, galleryGeneration=0;
+  advanced.onclick=async()=>{
+   if(active||loading)return;
+   const visit=galleryGeneration;
+   pending.textContent='';
+   if(!ready()){
+    loading=true;advanced.setAttribute('aria-busy','true');pending.textContent='Cargando las ilustraciones…';
+    try{await window.LPAssets.evolvedArt();}
+    catch{if(location.hash==='#cartas'&&visit===galleryGeneration)pending.textContent='No se pudieron cargar las cartas. Pulsa Evolucionadas para reintentar.';return;}
+    finally{loading=false;advanced.removeAttribute('aria-busy');}
+   }
+   if(location.hash!=='#cartas'||visit!==galleryGeneration)return;
+   if(!ready()){pendingMessage();return}
+   pending.textContent='';unlock(advanced);
+  };
+  window.addEventListener('hashchange',()=>{if(location.hash!=='#cartas'){galleryGeneration++;pending.textContent='';if(active)paint(null)}});
   const style=mk('style','',sportFace+"\n   .evolvedEditionSwitch{display:flex;align-items:center;flex-wrap:wrap;gap:4px 11px;margin:6px 0 16px}\n   .evolvedEditionSwitch button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:3px 6px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--dim,#b9bfca);background:transparent;font:inherit;font-weight:650}\n   .evolvedEditionSwitch button[aria-pressed=true]{color:var(--ink,#fff);border-color:var(--signal,#ff9e61)}\n   .evolvedEditionSwitch button:focus-visible{outline:2px solid var(--signal,#ff9e61);outline-offset:3px}\n   .evolvedEditionSwitch [hidden]{display:none}\n   .evolvedKey,.evolvedKey svg{display:block;width:15px;height:15px}\n   .evolvedNote{font-size:12px;color:var(--dim,#b9bfca)}\n   .evolvedNote:empty{display:none}\n   .flatCard21[data-evolution-tier]{border:none;overflow:visible;background:none;min-width:0}\n   .flatCard21[data-evolution-tier] .cardLaunch{display:block;background:transparent;overflow:visible}\n   .evolvedFace{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 5px 8px #0305099c)}\n   \n   .flatCard21[data-evolution-tier] .cardName{min-height:44px;display:grid;grid-template-columns:1fr;align-content:center;justify-items:center;gap:2px;padding:1px 5px 3px;text-align:center}\n   .flatCard21[data-evolution-tier] .cardName>strong,.evolvedTier{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}\n   .flatCard21[data-evolution-tier] .cardTeam21{display:none}\n   .flatCard21[data-evolution-tier] .cardName::after{content:'Ver ficha ›';font-size:11px;color:var(--dim,#b9bfca)}\n   .flatCard21[data-evolution-tier] .cardName:hover::after{color:var(--evolved-edge)}\n   .flatCard21[data-evolution-tier] .cardLaunch:focus-visible{outline-offset:1px;border-radius:12px}\n ");
   view.append(style,group);
   return {paint,register:(tile,launch,name)=>tiles.push({tile,launch,name,label:launch.getAttribute('aria-label'),original:launch.firstChild}),entry:name=>{
