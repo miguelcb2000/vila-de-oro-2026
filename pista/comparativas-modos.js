@@ -84,6 +84,7 @@ function build(src){
    const all=turns.byPlayer?.[name]
    r.courtCs=teams.includes(name)?duration:sumCs(lineups,names=>names.includes(name))??(!part&&all?all.fieldCs+all.keeperCs:null)
    r.keeperCs=teams.includes(name)?duration:sumCs(keepers,n=>n===name)
+   r.periodCs=duration
    r.combined=r.goals+r.assists
    r.decided=r.duelsWon+r.duelsLost
    r.faced=r.ordinary+r.conceded
@@ -158,7 +159,7 @@ function rows(model,names,part=0,mode='pct',options={}){
     const amount=String(publicCount)+(marked||star?'*':'')
     const text=score===null?'—':type==='pct'?format(score)+' %':type==='min'?format(score,3):amount
     const successCount=key==='saves'?r.ordinary:n
-    const detail=type==='min'&&cs>0?amount+' / '+minutes(cs):
+    const detail=type==='min'&&cs>0?keeper&&!teamMode&&r.periodCs>0?amount+' · '+format(100*cs/r.periodCs)+' % en portería':amount+' / '+minutes(cs):
      type==='pct'&&d>0?String(n)+(marked?'*':'')+' / '+d:
      type==='abs'&&total>0&&successCount<=total?format(100*successCount/total)+' %':type==='abs'?'':amount
     return {n,d,score,text,detail,amount,marked:!!marked,star,publicCount,eligible:score!==null&&cs>0&&(!base||total>0)}

@@ -2,6 +2,8 @@
 window.LaPistaPremios=(()=>{
  const version=1, context='LaPista.premios.v1', iterations=600000;
  const positions={portero:'Portero',cierre:'Cierre',ala:'Ala',pivote:'Pívot',universal:'Universal'};
+ const gradeReference=7.5,keeperMinShare=.20,keeperMinShots=5,keeperAssistValue=.25;
+ const keeperRule=`Para optar al quinteto en portería: al menos el ${100*keeperMinShare} % del partido en el puesto.`;
  const roleKeys=['portero','cierre','ala','pivote'];
  const formationRoles={rombo:['portero','cierre','ala','ala','pivote'],'2-2':['portero','cierre','cierre','pivote','pivote'],'4-0':['portero','universal','universal','universal','universal']};
  // Las fuentes y sus turnos son públicos; el cálculo solo se ejecuta tras la validación del archivo privado.
@@ -16,7 +18,7 @@ window.LaPistaPremios=(()=>{
  function prepare(players,events,losses={},options={}){
   const names=Object.keys(players), split=window.premiosTurnos
   if(split?.v!==1||!names.every(n=>split.byPlayer[n]))throw Error('Falta el reparto por turnos de esta revisión.')
-  const {volumePrior=20,savePrior=8,outlet=.2,caution=.5,overlap=.5,eligibility='played',observedCs=18000,balance='harmonic'}=options
+  const {volumePrior=20,savePrior=8,outlet=.2,caution=.5,overlap=.5,eligibility='standard',observedCs=18000,balance='harmonic'}=options
   const sum=f=>names.reduce((acc,n)=>acc+f(n),0)
   const mean=(num,den)=>sum(num)/Math.max(1,sum(den))
   const smooth=(x,k,avg,prior)=>(x+prior*avg)/(k+prior)
@@ -25,11 +27,12 @@ window.LaPistaPremios=(()=>{
    return Math.max(0,rate-caution*Math.sqrt(rate*(1-rate)/(k+prior+1)))
   }
   const rateable=e=>e.keeperCs>0&&e.faced>0
-  const eligible=e=>rateable(e)&&(eligibility==='five'?e.faced>=5:eligibility==='observed'?e.observedCs>=observedCs:true)
+  const eligible=e=>rateable(e)&&(eligibility==='five'?e.faced>=5:eligibility==='observed'?e.observedCs>=observedCs:eligibility==='played'||e.keeperCs>=keeperMinShare*split.durationCs)
   const evidence=split.byPlayer
   const minutes=n=>(evidence[n].fieldCs+evidence[n].keeperCs)/6000
   const fieldMinutes=n=>evidence[n].fieldCs/6000
-  const minutesAll=sum(minutes),fieldAll=sum(fieldMinutes)
+  const keeperMinutes=n=>evidence[n].keeperCs/6000
+  const minutesAll=sum(minutes)
   const rateCount=(c,u,t)=>options.playable==null?window.mapasPases.accuracy(c,t-c-u,u,t).n:c+(options.playable?u:0)
   const pool={}
   for(const n of names){
@@ -64,35 +67,45 @@ window.LaPistaPremios=(()=>{
   const recovery=volume(n=>pool[n].recovery), risk=volume(n=>pool[n].losses)
   const creation=volume(n=>pool[n].controlled)
   const allPasses=volume(n=>players[n].passes.completed,minutes)
-  const rules='MVP por impacto: 4 por gol, 3 por asistencia, 0,45 por corte, 0,30 por recuperación y −0,50 por pérdida. Si coinciden corte y recuperación del mismo jugador en el mismo instante, la recuperación aporta la mitad. Cada parada a un tiro a puerta suma 1,5 y cada gol encajado resta 0,5. Los toques sin tiro a puerta (*) no puntúan. Acierto frente a la media: 0,50 por tiro a puerta y 0,08 por pase por encima de lo esperado. El ajuste por minutos estimados no supera el 10 %. Desempate por asistencias directas. Ataque = 60 % producción (2 × goles + asistencias), 30 % precisión y 10 % conservación. Defensa = 55 % cortes y 45 % recuperaciones ajustadas. Pases = 80 % acierto y 20 % volumen completado. La ficha incluye todos los pases; para cada puesto se usan los de ese rol. General = media de las notas de los puestos aplicables, sin repetir ala ni añadir universal.'
-  const method='Para los puestos de campo solo usamos el tiempo y las acciones estimados en campo. La referencia de ataque y defensa, ponderada por minutos, vale 6,5. Moderamos muestras pequeñas añadiendo a la media del partido el equivalente a 20 minutos de volumen, 3 remates o 10 pases. En portería añadimos 8 tiros recibidos y 10 pases de salida a sus medias respectivas y restamos media desviación de cada tasa ajustada. Los pesos son criterios propios.'
-  const roles='Cierre: 60 % defensa, 30 % pases y 10 % ataque. Ala: 40 % ataque, 40 % pases y 20 % defensa. Pívot: 65 % ataque, 25 % pases y 10 % defensa. Universal (4–0): media armónica de ataque, pases y defensa; da más valor al equilibrio. Portero: 80 % paradas y 20 % salida cuando hay ambas muestras. Hace falta al menos un tiro recibido; si no hubo salidas se valora solo la parada. Se elige la mejor suma sin repetir jugadores.'
+  const rules='MVP por impacto: 4 por gol, 3 por asistencia, 0,45 por corte, 0,30 por recuperación y −0,50 por pérdida. Si coinciden corte y recuperación del mismo jugador en el mismo instante, la recuperación aporta la mitad. Cada parada a un tiro a puerta suma 1,5 y cada gol encajado resta 0,5. Los toques sin tiro a puerta (*) no puntúan. Acierto frente a la media: 0,50 por tiro a puerta y 0,08 por pase por encima de lo esperado. El ajuste por minutos estimados no supera el 10 %. Desempate por asistencias directas. Ataque = 60 % producción (2 × goles + asistencias), 30 % precisión y 10 % conservación. Defensa = 55 % cortes y 45 % recuperaciones ajustadas. Pases = 80 % acierto y 20 % volumen completado. La ficha incluye todos los pases; para cada puesto se usan los de ese rol. Media de campo = 40 % ataque, 40 % defensa y 20 % pases. Si hay muestra suficiente tanto en campo como en portería, la media combina ambos roles según el tiempo en cada uno.'
+  const method='Ataque, defensa, pases y portería comparten la misma referencia: 7,5 para el rendimiento medio del partido, ponderado por tiempo jugado. Se suavizan las muestras pequeñas. Una asistencia dada desde portería suma 0,25 a la nota de ese puesto, hasta 0,5; en el MVP general ya cuenta y no se suma dos veces.'
+  const roles='Cierre: 60 % defensa, 30 % pases y 10 % ataque. Ala: 40 % ataque, 40 % pases y 20 % defensa. Pívot: 65 % ataque, 25 % pases y 10 % defensa. Universal (4–0): media armónica de ataque, pases y defensa. Portero: 80 % paradas y 20 % salida cuando hay ambas muestras; sin salidas, se valora solo la parada. '+keeperRule+' Se elige la mejor suma sin repetir jugadores.'
   const attack=n=>.6*production(n)+3*smooth(pool[n].target,pool[n].total,fieldTarget,3)+.1*(10-risk(n))
   const defense=n=>.55*cutting(n)+.45*recovery(n)
-  function scaleArea(raw){
-   const ref=sum(n=>fieldMinutes(n)*raw(n))/Math.max(1,fieldAll)
+  function scaleArea(raw,time=fieldMinutes,valid=()=>true){
+   const ref=mean(n=>valid(n)?time(n)*raw(n):0,n=>valid(n)?time(n):0)
    return n=>{
+    if(!valid(n))return null
     const v=raw(n)
-    return v<=ref?6.5*v/Math.max(ref,1e-8):6.5+3.5*(v-ref)/Math.max(10-ref,1e-8)
+    if(v===ref)return gradeReference
+    return v<ref?gradeReference*v/Math.max(ref,1e-8):gradeReference+(10-gradeReference)*(v-ref)/Math.max(10-ref,1e-8)
    }
   }
   const attackGrade=scaleArea(attack),defenseGrade=scaleArea(defense)
+  const fieldPassGrade=scaleArea(n=>8*smooth(pool[n].passes,pool[n].attempts,fieldPass,10)+.2*creation(n))
+  const passGradeAll=scaleArea(n=>8*smooth(pool[n].complete,players[n].passes.attempts,completion,10)+.2*allPasses(n),minutes,n=>players[n].passes.attempts>0)
+  const keeperGrade=scaleArea(n=>{
+   const e=evidence[n],saved=conservative(e.saved,e.faced,saves,savePrior)
+   return 10*(e.passAttempts?(1-outlet)*saved+outlet*conservative(pool[n].delivered,e.passAttempts,distribution,10):saved)
+  },keeperMinutes,n=>rateable(evidence[n]))
   const all={}
   for(const name of names){
    const p=players[name],q=p.passes,e=evidence[name],x=pool[name],field=e.fieldCs>0
    const a=attackGrade(name),d=defenseGrade(name)
-   const b=8*smooth(x.passes,x.attempts,fieldPass,10)+.2*creation(name)
-   const passGrade=q.attempts?8*smooth(x.complete,q.attempts,completion,10)+.2*allPasses(name):null
-   let goal=null
-   if(rateable(e)){
-    const saved=conservative(e.saved,e.faced,saves,savePrior)
-    goal=10*(e.passAttempts?(1-outlet)*saved+outlet*conservative(x.delivered,e.passAttempts,distribution,10):saved)
-   }
-   const parts={Ataque:field?a:null,Defensa:field?d:null,Pases:passGrade,Portería:goal}
+   const b=fieldPassGrade(name),passGrade=passGradeAll(name)
+   const rawKeeper=keeperGrade(name),keeperAssist=Math.min(.5,keeperAssistValue*e.assists)
+   const goal=rawKeeper==null?null:Math.min(10,rawKeeper+keeperAssist)
+   const sufficient=eligible(e)
+   const parts={Ataque:field?a:null,Defensa:field?d:null,Pases:passGrade,Portería:sufficient||!field?goal:null}
    const position={portero:goal,universal:field?universalGrade(a,b,d,balance):null,
     cierre:field?.6*d+.3*b+.1*a:null,ala:field?.4*a+.4*b+.2*d:null,pivote:field?.65*a+.25*b+.1*d:null}
-   const values=roleKeys.map(k=>position[k]).filter(Number.isFinite)
-   const overall=values.length?values.reduce((sum,v)=>sum+v,0)/values.length:null
+   // A brief spell in goal does not move a field player's overall card rating.
+   const fieldAreas=field?[{label:'Ataque',note:a,weight:.4},{label:'Defensa',note:d,weight:.4},{label:'Pases',note:b,weight:.2}]:[]
+   const fieldOverall=field?fieldAreas.reduce((acc,x)=>acc+x.note*x.weight,0):null
+   const overall=!field?goal:sufficient?(fieldOverall*e.fieldCs+goal*e.keeperCs)/(e.fieldCs+e.keeperCs):fieldOverall
+   const share=field?(sufficient?e.keeperCs/(e.fieldCs+e.keeperCs):0):goal==null?0:1
+   const meanBreakdown=fieldAreas.map(x=>({...x,weight:x.weight*(1-share)}))
+   if(share)meanBreakdown.push({label:'Portería',note:goal,weight:share})
    const finishing=4*p.goals+3*p.assists+.5*(p.shots.onTarget-target*p.shots.total)
    const ball=.08*(x.complete-completion*q.attempts)-.5*(losses[name]||0)
    const defending=.45*p.blocks+.30*(p.recoveries-overlap*e.shared)
@@ -102,8 +115,10 @@ window.LaPistaPremios=(()=>{
    const impact=raw+Math.abs(raw)*bonus
    const contributions={Ataque:finishing,Posesión:ball,Defensa:defending,Portería:keeping,Minutos:impact-raw}
    const stars=window.LaPistaFrontal?.keeperStars?.(name).length||0
-   const sample=e.keeperCs?(stars?(e.saved+stars)+' paradas ('+e.saved+'/'+e.faced+' a puerta + '+stars+'*)':e.faced?e.saved+'/'+e.faced+' paradas':'Sin tiros recibidos')+(e.passAttempts?' · '+x.delivered+'/'+e.passAttempts+' salidas':''):''
-   all[name]={parts,overall,impact,contributions,attempts:e.faced,playedKeeper:e.keeperCs>0,eligibleKeeper:eligible(e),...position,
+   const keeperShare=100*e.keeperCs/split.durationCs;
+   const workload=new Intl.NumberFormat('es-ES',{maximumFractionDigits:1}).format(keeperShare)+' % del partido en portería';
+   const sample=e.keeperCs?(workload+' · ')+(stars?(e.saved+stars)+' paradas ('+e.saved+'/'+e.faced+' a puerta + '+stars+'*)':e.faced?e.saved+'/'+e.faced+' paradas':'Sin tiros recibidos')+(e.passAttempts?' · '+x.delivered+'/'+e.passAttempts+' salidas':'')+(e.assists?' · '+e.assists+' '+(e.assists===1?'asistencia':'asistencias')+' desde portería':'')+(sufficient||keeperShare>=100*keeperMinShare?'':' · Mínimo para puntuar: '+100*keeperMinShare+' % del partido en portería'):''
+   all[name]={parts,overall,meanBreakdown,impact,contributions,attempts:e.faced,playedKeeper:e.keeperCs>0,eligibleKeeper:sufficient,keeperShare,...position,
     direct:p.assists-(p.reboundAssists||0),sample,
     detail:'≈'+Math.round(minutes(name))+' min'+(p.shots.total?' · '+p.shots.onTarget+'/'+p.shots.total+' a puerta':'')+(q.attempts?' · '+x.complete+'/'+q.attempts+' pases':'')+' · '+(losses[name]||0)+' pérdidas'+(sample?' · '+sample:'')}
   }
@@ -320,14 +335,18 @@ window.LaPistaPremios=(()=>{
     }
    }
    const areas=el('section');areas.className='awardAreas';areas.dataset.awardAreas='';
-   const areaHead=el('div');areaHead.append(el('h3','Medias por área'),el('small','Sobre 10'));
-   const areaList=el('dl');
-   for(const [label,value] of Object.entries(winner.parts)){
-    if(!Number.isFinite(value))continue;
-    const row=el('div'),dd=el('dd'),bar=el('span');
+   const areaHead=el('div'),overall=el('strong',Number.isFinite(winner.overall)?note(winner.overall):'—');
+   overall.className='awardOverall';
+   overall.append(el('small',' / 10'));
+   areaHead.append(el('h3','Media del partido'),overall);
+   const areaList=el('dl'),weightFmt=new Intl.NumberFormat('es-ES',{style:'percent',maximumFractionDigits:1});
+   for(const {label,note:value,weight} of winner.meanBreakdown){
+    const row=el('div'),dd=el('dd'),bar=el('span'),share=el('small',weightFmt.format(weight));
+    row.dataset.awardArea=label;
+    share.setAttribute('aria-label',weightFmt.format(weight)+' de la media');
     bar.setAttribute('aria-hidden','true');
     bar.style.setProperty('--award-area-score',Math.round(value*10)+'%');
-    dd.append(el('strong',note(value)),bar);
+    dd.append(el('strong',note(value)),share,bar);
     row.append(el('dt',label),dd);areaList.append(row);
    }
    areas.append(areaHead,areaList);
@@ -368,16 +387,8 @@ window.LaPistaPremios=(()=>{
    const benchHint=el('p','Un portero y dos jugadores por su encaje en este sistema.');
    const benchList=el('ol');benchList.className='awardBenchList';
    bench.setAttribute('aria-labelledby',benchTitle.id);bench.append(benchTitle,benchList,benchHint);
-   let selectors=[];
-   function focusPlayer(x){
-    if(!x){spotlight.replaceChildren(el('span','No hay quinteto para esta formación.'));return}
-    const caption=el('span',(x.label||positions[x.role])+' · '+note(x.n,x.role)+'/10'+(x.reserve?' · Suplente':''));
-    const line=el('div');line.append(el('strong',x.name),caption,profile(x.name));
-    spotlight.replaceChildren(line);
-    for(const button of selectors)button.setAttribute('aria-pressed',String(button.dataset.name===x.name));
-   }
-   function starterButton(x,variant){
-    const button=el('button');button.type='button';button.className='awardStarter '+variant;
+   function starterLink(x,variant){
+    const button=profile(x.name,'');button.className='awardStarter '+variant;
     button.dataset.name=x.name;button.dataset.role=x.role;
     button.dataset.team=ledger[0][x.name].team;
     const rating=el('strong',note(x.n,x.role));rating.dataset.awardScore='';rating.className='awardStarterScore';
@@ -389,9 +400,8 @@ window.LaPistaPremios=(()=>{
     const label=x.label||positions[x.role];
     const player=el('b',x.name),role=el('span',label);role.className='awardStarterRole';
     button.append(avatar,player,role,rating);
-    button.setAttribute('aria-label',x.name+', '+label+', '+note(x.n,x.role)+' sobre 10'+(x.reserve?', suplente':''));
-    button.onclick=()=>focusPlayer(x);
-    selectors.push(button);return button;
+    button.setAttribute('aria-label','Ver perfil de '+x.name+', '+label+', '+note(x.n,x.role)+' sobre 10'+(x.reserve?', suplente':''));
+    return button;
    }
    const controls=el('div');controls.className='awardLineupControls';
    const shape=el('select');shape.setAttribute('aria-label','Alineación');
@@ -422,15 +432,15 @@ window.LaPistaPremios=(()=>{
     });
     cards.dataset.fiveList='';cards.dataset.shape=selected;
     five.dataset.fiveList='';five.dataset.shape=selected;
-    selectors=[];
     for(const [i,slot] of cardSlots.entries()){
-     slot.replaceChildren(...(starters[i]?[starterButton(starters[i],'in-card')]:maskedSlots[i]))
+     slot.replaceChildren(...(starters[i]?[starterLink(starters[i],'in-card')]:maskedSlots[i]))
     }
-    five.replaceChildren(...starters.map(x=>{const li=el('li');li.append(starterButton(x,'on-pitch'));return li}));
+    five.replaceChildren(...starters.map(x=>{const li=el('li');li.append(starterLink(x,'on-pitch'));return li}));
     const substitutes=reservePlayers(starters);
     bench.hidden=!substitutes.length;
-    benchList.replaceChildren(...substitutes.map(x=>{const li=el('li');li.append(starterButton(x,'in-bench'));return li}));
-    focusPlayer(starters[0]);
+    benchList.replaceChildren(...substitutes.map(x=>{const li=el('li');li.append(starterLink(x,'in-bench'));return li}));
+    spotlight.hidden=starters.length>0;
+    spotlight.textContent=starters.length?'':'No hay quinteto para esta formación.';
    }
    shape.onchange=setFormation;
 
@@ -442,30 +452,45 @@ window.LaPistaPremios=(()=>{
    const metric=el('small','Nota sobre 10');
    rankHeader.append(rankHeading,metric);
    const filters=el('div');filters.className='awardFilters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Clasificación');
+   const rankRule=el('p',keeperRule);rankRule.className='awardRankRule';
    function renderRanking(value){
+    const keep=value==='portero';rankRule.hidden=!keep
     metric.textContent=value==='impact'?'Puntos MVP':'Nota sobre 10';
     for(const filter of filters.children)filter.setAttribute('aria-pressed',String(filter.dataset.metric===value));
-    const rows=names.map(n=>[n,grades.all[n][value]]).filter(r=>Number.isFinite(r[1])).sort((a,b)=>b[1]-a[1]||grades.all[b[0]].direct-grades.all[a[0]].direct||a[0].localeCompare(b[0],'es'));
+    const rows=names.map(n=>[n,grades.all[n][value]]).filter(([n,v])=>keep?grades.all[n].playedKeeper:Number.isFinite(v)).sort((a,b)=>{
+     if(keep){
+      const eligibleDiff=Number(grades.all[b[0]].eligibleKeeper)-Number(grades.all[a[0]].eligibleKeeper);
+      if(eligibleDiff)return eligibleDiff;
+      if(!grades.all[a[0]].eligibleKeeper)return grades.all[b[0]].keeperShare-grades.all[a[0]].keeperShare||a[0].localeCompare(b[0],'es');
+     }
+     return b[1]-a[1]||grades.all[b[0]].direct-grades.all[a[0]].direct||a[0].localeCompare(b[0],'es')
+    });
     let last,rank;
     ranks.replaceChildren(...rows.map(([n,v],i)=>{
-     if(v!==last)rank=i+1;last=v;
-     const li=el('li'),pos=el('span',String(rank)),name=profile(n,n),score=el('strong',tone.format(v));
-     li.value=rank;li.dataset.rank=String(rank);pos.className='awardRankNumber';pos.setAttribute('aria-hidden','true');
-     li.append(pos,name,score);return li
+     const rated=!keep||grades.all[n].eligibleKeeper;
+     if(rated){if(v!==last)rank=i+1;last=v}
+     const li=el('li'),pos=el('span',rated?String(rank):'—'),name=profile(n,n),score=el(rated?'strong':'small',rated?tone.format(v):'Sin puesto');
+     if(rated){li.value=rank;li.dataset.rank=String(rank)}
+     pos.className='awardRankNumber';pos.setAttribute('aria-hidden','true');
+     if(keep){const label=el('div');label.className='awardKeeperLabel';label.append(name,el('small',grades.all[n].sample));li.append(pos,label,score)}
+     else li.append(pos,name,score)
+     return li
     }));
    }
-   for(const [key,name] of [['impact','Puntos MVP'],...roleKeys.map(k=>[k,positions[k]])]){
+   for(const [key,name] of [['impact','Impacto del partido'],...roleKeys.map(k=>[k,positions[k]])]){
     const b=el('button',name);b.type='button';b.dataset.metric=key;b.onclick=()=>renderRanking(key);filters.append(b)
    }
    renderRanking('impact');
-   ranking.append(rankHeader,filters,ranks);
+   ranking.append(rankHeader,filters,rankRule,ranks);
    const detail=el('details');detail.className='awardMethod';
    const method=el('ul');
    for(const line of [
     'Puntos MVP: cuentan goles, asistencias y paradas, además de la defensa, las pérdidas y el acierto.',
     'Nota por puesto: el cierre valora más la defensa, el ala combina pase y ataque, y el pívot prioriza el remate. El portero combina paradas y salida de balón.',
     'El quinteto maximiza la suma de las cinco notas sin repetir jugadores. En 4–0 se premia el equilibrio entre ataque, pases y defensa.',
-    'Se modera el peso de las muestras pequeñas. Los minutos se estiman siguiendo el vídeo y los cambios.'
+    'Las notas usan una referencia común de 7,5. En la media de campo, ataque y defensa pesan un 40 % cada uno y pases un 20 %.',
+    'Si hay suficiente muestra en campo y portería, la media pondera el tiempo en cada rol. Una asistencia desde portería suma 0,25 a su nota, hasta 0,5. No se cuenta dos veces para el MVP.',
+    keeperRule+' Quien no alcance el mínimo sigue apareciendo con sus estadísticas, sin puesto en la clasificación.'
    ])method.append(el('li',line));
    detail.append(el('summary','Cómo se calculan los premios'),method);
    const st=el('style',`
@@ -482,6 +507,8 @@ window.LaPistaPremios=(()=>{
     .awardAreas dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:7px;margin:8px 0 0}
     .awardAreas dt{color:#ddd3d6;font-size:11px}
     .awardAreas dd{margin:1px 0 0;font-size:19px;color:#ffe9db;font-weight:800;font-variant-numeric:tabular-nums}
+    .awardAreas .awardOverall{color:#ffe9db;font-size:23px;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .awardAreas dd small{margin-inline-start:5px}
     .awardAreas dd span{display:block;width:100%;height:3px;margin-top:3px;border-radius:2px;background:linear-gradient(to right,#ffa872 var(--award-area-score),#95919d3b var(--award-area-score))}
     .awardHeroMatchStats{padding-top:2px}
     .awardHeroScore{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;margin:8px 0 15px;color:#ffbb91;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
@@ -490,7 +517,7 @@ window.LaPistaPremios=(()=>{
     .awardHeroStats div{display:flex;flex-direction:column-reverse;border-top:1px solid #ffc9a155;padding:5px 5px 2px 0}
     .awardHeroStats dt{color:#d8d0d5;font-size:10px}
     .awardHeroStats dd{margin:0;color:#fff;font-size:16px;font-weight:750}
-    .awardHeroLink,.awardFocus a{display:inline-flex;align-items:center;min-height:36px;font-size:12px;font-weight:700;color:#ffbb91}
+    .awardHeroLink{display:inline-flex;align-items:center;min-height:36px;font-size:12px;font-weight:700;color:#ffbb91}
     .awardBreakdown{border-top:1px solid #ffc9a140;color:#ded6d6;font-size:12px}
     .awardBreakdown summary,.awardMethod summary{cursor:pointer;padding:9px 0}
     .awardBreakdown dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(77px,1fr));gap:5px 10px;margin:4px 0}
@@ -501,14 +528,14 @@ window.LaPistaPremios=(()=>{
     .awardLineupControls select{font:inherit;font-size:13px;font-weight:650;line-height:1.2;color:var(--ink,#fff);background:#1b222c;border:1px solid #414a59;border-radius:8px;padding:4px 8px;min-height:40px}
     .awardLineupControls small,.awardRankHeader small{color:var(--dim,#bbc4c9);font-size:12px}
     .awardSrOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    .awardStarter{display:grid;justify-items:center;align-content:center;gap:3px;min-width:0;width:100%;min-height:55px;padding:2px 0 4px;color:var(--ink,#fff);background:none;border:0;border-radius:8px;font:inherit;line-height:1.04}
+    .awardStarter{display:grid;justify-items:center;align-content:center;gap:3px;min-width:0;width:100%;min-height:55px;padding:2px 0 4px;color:var(--ink,#fff);background:none;border:0;border-radius:8px;font:inherit;line-height:1.04;text-decoration:none}
     .awardStarter b{color:#f4f6fa;font-size:clamp(10px,2.4vw,14px);max-width:100%;overflow-wrap:anywhere}
     .awardStarterRole{font-size:clamp(9px,2.3vw,11px);color:#c3ccd2;max-width:100%;overflow-wrap:anywhere}
     .awardStarterFace{display:grid;place-items:center;width:100%;margin-bottom:3px}
     .awardStarter .portrait20{width:min(82%,47px);height:auto;aspect-ratio:1;box-sizing:border-box;border-radius:50%;background:#172826;border:1px solid #98b3ba78}
     .awardStarterScore{color:#f8eadd;background:#242933;border:1px solid transparent;border-radius:4px;padding:2px 5px;font-size:11px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .awardStarter[aria-pressed=true] .awardStarterFace,.awardStarter:hover .awardStarterFace{filter:brightness(1.13)}
-    .awardStarter[aria-pressed=true] .awardStarterScore{background:#ffbb91;color:#19130f;border-color:#ffbb91}
+    .awardStarter:focus-visible .awardStarterFace,.awardStarter:hover .awardStarterFace{filter:brightness(1.13)}
+    .awardStarter:is(:hover,:focus-visible) .awardStarterScore{background:#ffbb91;color:#19130f;border-color:#ffbb91}
     .awardsPreviewTeam21[data-award-revealed] .awardsPreviewPitch21{background:repeating-linear-gradient(0deg,#ffffff03 0 40px,transparent 40px 80px),linear-gradient(170deg,#15343e,#10252d);border-color:#3a5964}
     .awardsPreviewTeam21[data-award-revealed] .awardsPreviewPitch21>svg:not(.awardTeamPitchLines){display:none}
     .awardsPreviewPitch21>.awardTeamPitchLines{color:#78a9ad;opacity:.53}
@@ -538,9 +565,6 @@ window.LaPistaPremios=(()=>{
     .on-pitch .awardStarterFace{margin-bottom:1px}
     .on-pitch .awardStarterScore{font-size:10px;text-shadow:none}
     .awardFocus{min-height:36px;color:var(--dim,#bbc4c9);font-size:12px}
-    .awardFocus>div{display:flex;align-items:baseline;flex-wrap:wrap;gap:1px 8px}
-    .awardFocus strong{color:var(--ink,#fff)}
-    .awardFocus a{margin-inline-start:auto}
     .awardBench{border-top:1px solid var(--line,#29303c);margin:7px 0 0;padding-top:10px}
     .awardBench h3{margin:0;color:var(--ink,#fff);font:italic 750 20px/1.1 BarlowC,sans-serif}
     .awardBench .awardBenchList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;list-style:none;padding:0;margin:6px 0 0}
@@ -557,6 +581,9 @@ window.LaPistaPremios=(()=>{
     .awardFilters button[aria-pressed=true]{color:#ffb586;border-color:#ff9e6159;background:#ff9e6120}
     .awardRanking [data-rating-list]{list-style:none;margin:0;padding:0}
     .awardRanking li{display:grid;grid-template-columns:32px minmax(0,1fr) max-content;gap:10px;align-items:center;min-height:36px;border-top:1px solid var(--line,#29303c);font-variant-numeric:tabular-nums}
+    .awardRankRule,.awardKeeperLabel small,.awardRanking li>small{font-size:11px;color:var(--dim,#bbc4c9)}
+    .awardRankRule{margin:8px 0 10px}
+    .awardKeeperLabel{display:grid;gap:3px;padding-block:6px;min-width:0}
     .awardRankNumber{font-size:12px;color:#b8bfca;text-align:center}
     .awardRanking li[data-rank="1"] .awardRankNumber{color:#ffd47d}
     .awardRanking li[data-rank="2"] .awardRankNumber{color:#d9e3f0}

@@ -34,7 +34,9 @@
    top,right
   };
  }
- const level=e=>e.mvp?'legendaria':e.rating>=70?'epica':'pro';
+ // Conserva las categorías de esta edición al cambiar a la escala común de notas.
+ const epicThreshold=75;
+ const level=e=>e.mvp?'legendaria':e.rating>=epicThreshold?'epica':'pro';
  const xml=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[c]);
  const webp=(uri,max)=>typeof uri==='string'&&uri.length<max&&/^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/.test(uri)?uri:null;
  const raster=name=>webp(window.LaPistaEditionFullArt?.[name],460000);
