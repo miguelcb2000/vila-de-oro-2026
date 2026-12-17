@@ -7,3 +7,5 @@ Goles, jugadas y estadísticas del partido de fútbol sala del 13 de diciembre d
 Los goles, los momentos destacados y las jugadas seleccionadas de cada jugador se pueden ver sin descargar nada. Para reproducir clips adicionales de pases y otras acciones, puedes vincular el ZIP original desde Ajustes. El ZIP se lee en tu dispositivo y no se sube a internet.
 
 La carpeta `datos/` contiene las estadísticas descargables del partido en CSV y JSON.
+
+Para reutilizar este proyecto con otro encuentro, consulta la [guía para preparar un partido nuevo](docs/GUIA-NUEVO-PARTIDO.md).
